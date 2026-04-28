@@ -1,0 +1,1033 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="theme-color" content="#070e1a">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="FridgeTemp">
+  <link rel="manifest" href="manifest.json">
+  <title>FridgeTemp Scanner</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@400;500;600;700&family=Share+Tech+Mono&family=Exo+2:wght@300;400;600&display=swap" rel="stylesheet">
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+  <style>
+    :root {
+      --bg: #070e1a;
+      --bg2: #0d1b2e;
+      --panel: #0f2240;
+      --accent: #00d4ff;
+      --accent2: #00ff88;
+      --warn: #ffcc00;
+      --danger: #ff3366;
+      --text: #c8dff0;
+      --text-dim: #5a7fa0;
+      --border: rgba(0,212,255,0.18);
+      --glow: 0 0 20px rgba(0,212,255,0.3);
+      --freezer-col: #7b2fff;
+    }
+    *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+    html,body{height:100%}
+    body{font-family:'Exo 2',sans-serif;background:var(--bg);color:var(--text);overflow:hidden;position:relative}
+    body::before{content:'';position:fixed;inset:0;background:radial-gradient(ellipse 80% 40% at 50% 0%,rgba(0,100,180,.12) 0%,transparent 70%);pointer-events:none;z-index:0}
+    body::after{content:'';position:fixed;inset:0;background-image:linear-gradient(rgba(0,212,255,.03) 1px,transparent 1px),linear-gradient(90deg,rgba(0,212,255,.03) 1px,transparent 1px);background-size:40px 40px;pointer-events:none;z-index:0}
+    #app{position:relative;z-index:1;height:100dvh;display:flex;flex-direction:column;overflow:hidden}
+
+    /* HEADER */
+    header{display:flex;align-items:center;justify-content:space-between;padding:12px 16px;border-bottom:1px solid var(--border);background:rgba(7,14,26,.95);backdrop-filter:blur(10px);flex-shrink:0;gap:8px}
+    .logo{display:flex;align-items:center;gap:10px;min-width:0}
+    .logo-icon{width:34px;height:34px;background:linear-gradient(135deg,var(--accent),#0066cc);border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:17px;box-shadow:0 0 14px rgba(0,212,255,.4);flex-shrink:0}
+    .logo-text{font-family:'Rajdhani',sans-serif;font-size:18px;font-weight:700;letter-spacing:1px;color:var(--accent)}
+    .logo-sub{font-size:9px;color:var(--text-dim);letter-spacing:2px;text-transform:uppercase;font-family:'Share Tech Mono',monospace}
+    .header-right{display:flex;gap:6px;align-items:center;flex-shrink:0}
+    .sync-status{font-family:'Share Tech Mono',monospace;font-size:10px;padding:4px 8px;border-radius:6px;border:1px solid var(--border);color:var(--text-dim);display:flex;align-items:center;gap:5px;cursor:pointer;white-space:nowrap}
+    .sync-status.synced{border-color:rgba(0,255,136,.3);color:var(--accent2)}
+    .sync-status.error{border-color:rgba(255,51,102,.3);color:var(--danger)}
+    .sync-status.syncing{border-color:rgba(255,204,0,.3);color:var(--warn)}
+    .sync-dot{width:6px;height:6px;border-radius:50%;background:currentColor}
+    .icon-btn{width:34px;height:34px;border-radius:8px;border:1px solid var(--border);background:rgba(255,255,255,.04);color:var(--text);display:flex;align-items:center;justify-content:center;cursor:pointer;font-size:15px;transition:all .2s;flex-shrink:0}
+    .icon-btn:active{transform:scale(.92);background:rgba(0,212,255,.1)}
+
+    /* TABS */
+    .tabs{display:grid;grid-template-columns:repeat(4,1fr);background:rgba(13,27,46,.9);border-bottom:1px solid var(--border);flex-shrink:0}
+    .tab{padding:10px 4px;text-align:center;font-family:'Rajdhani',sans-serif;font-size:11px;font-weight:600;letter-spacing:.3px;color:var(--text-dim);cursor:pointer;border-bottom:2px solid transparent;transition:all .2s;display:flex;flex-direction:column;align-items:center;gap:2px}
+    .tab .ti{font-size:17px}
+    .tab.active{color:var(--accent);border-bottom-color:var(--accent);background:rgba(0,212,255,.05)}
+
+    /* PAGES */
+    .page{display:none;flex:1;flex-direction:column;overflow:hidden}
+    .page.active{display:flex}
+    .page-scroll{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:14px 14px 24px}
+
+    /* CAMERA */
+    .cam-wrap{position:relative;border-radius:14px;overflow:hidden;border:2px solid var(--border);background:#000;aspect-ratio:4/3;box-shadow:var(--glow)}
+    #cameraFeed{width:100%;height:100%;object-fit:cover;display:block}
+    .cam-ov{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none}
+    .scan-frame{width:74%;height:58%;border:2px solid var(--accent);border-radius:10px;position:relative;box-shadow:0 0 0 1000px rgba(0,0,0,.3)}
+    .scan-frame::before,.scan-frame::after{content:'';position:absolute;width:18px;height:18px;border-color:var(--accent2);border-style:solid}
+    .scan-frame::before{top:-2px;left:-2px;border-width:3px 0 0 3px;border-radius:3px 0 0 0}
+    .scan-frame::after{bottom:-2px;right:-2px;border-width:0 3px 3px 0;border-radius:0 0 3px 0}
+    .scan-line{position:absolute;left:0;right:0;height:2px;background:linear-gradient(90deg,transparent,var(--accent2),transparent);animation:scanA 2s linear infinite;box-shadow:0 0 8px var(--accent2)}
+    @keyframes scanA{0%{top:0}100%{top:100%}}
+    .cam-badge{position:absolute;top:8px;right:8px;background:rgba(0,0,0,.7);border:1px solid var(--accent);border-radius:20px;padding:3px 8px;font-family:'Share Tech Mono',monospace;font-size:10px;color:var(--accent);backdrop-filter:blur(4px)}
+    .cam-start{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;cursor:pointer;background:rgba(7,14,26,.9)}
+    .cam-start .ci{width:58px;height:58px;border-radius:50%;background:rgba(0,212,255,.1);border:2px solid var(--accent);display:flex;align-items:center;justify-content:center;font-size:26px;animation:pulse 2s ease-in-out infinite}
+    .cam-start p{font-family:'Rajdhani',sans-serif;font-size:13px;color:var(--text-dim);text-align:center;padding:0 20px}
+    @keyframes pulse{0%,100%{box-shadow:0 0 0 0 rgba(0,212,255,.4)}50%{box-shadow:0 0 0 10px rgba(0,212,255,0)}}
+
+    /* CAPTURE ROW */
+    .cap-row{display:flex;align-items:center;gap:10px;justify-content:center;padding:6px 0}
+    .btn-cap{width:64px;height:64px;border-radius:50%;background:linear-gradient(135deg,#0066cc,var(--accent));border:3px solid rgba(255,255,255,.2);color:#fff;font-size:24px;cursor:pointer;box-shadow:0 0 22px rgba(0,212,255,.5);display:flex;align-items:center;justify-content:center;flex-shrink:0;transition:all .2s}
+    .btn-cap:active{transform:scale(.88)}
+    .btn-sm{padding:11px 14px;border-radius:9px;border:1px solid var(--border);background:rgba(255,255,255,.05);color:var(--text);font-size:18px;cursor:pointer;transition:all .2s}
+    .btn-sm:active{background:rgba(0,212,255,.1)}
+
+    /* STATUS */
+    .sbar{background:rgba(0,0,0,.35);border:1px solid var(--border);border-radius:8px;padding:7px 10px;display:flex;align-items:center;gap:7px;font-family:'Share Tech Mono',monospace;font-size:10px;color:var(--text-dim)}
+    .sdot{width:7px;height:7px;border-radius:50%;background:var(--text-dim);flex-shrink:0}
+    .sdot.on{background:var(--accent2);box-shadow:0 0 5px var(--accent2);animation:blink 1.5s ease-in-out infinite}
+    .sdot.processing{background:var(--warn);box-shadow:0 0 5px var(--warn);animation:blink .5s ease-in-out infinite}
+    .sdot.error{background:var(--danger);box-shadow:0 0 5px var(--danger)}
+    @keyframes blink{0%,100%{opacity:1}50%{opacity:.3}}
+
+    /* SECTIONS */
+    .sec{background:var(--panel);border:1px solid var(--border);border-radius:13px;padding:14px;display:flex;flex-direction:column;gap:11px}
+    .sec-title{font-family:'Rajdhani',sans-serif;font-size:12px;font-weight:600;letter-spacing:2px;text-transform:uppercase;color:var(--accent);display:flex;align-items:center;gap:7px}
+    .sec-title::before{content:'';width:3px;height:13px;background:var(--accent);border-radius:2px;flex-shrink:0}
+    .ai-box{background:rgba(0,212,255,.04);border:1px solid rgba(0,212,255,.18);border-radius:9px;padding:11px;min-height:52px;display:flex;align-items:center;gap:9px;transition:all .3s}
+    .ai-box.ok{border-color:var(--accent2);background:rgba(0,255,136,.04)}
+    .ai-box.err{border-color:var(--danger);background:rgba(255,51,102,.04)}
+    .ai-icon{font-size:20px;flex-shrink:0}
+    .ai-txt{font-family:'Share Tech Mono',monospace;font-size:11px;color:var(--text-dim);line-height:1.5}
+    .ai-box.ok .ai-txt{color:var(--accent2)}
+    .ai-box.err .ai-txt{color:var(--danger)}
+
+    /* FIELDS */
+    .frow{display:grid;grid-template-columns:1fr 1fr;gap:9px}
+    .field{display:flex;flex-direction:column;gap:4px}
+    .field label{font-family:'Rajdhani',sans-serif;font-size:10px;font-weight:600;letter-spacing:1.5px;text-transform:uppercase;color:var(--text-dim)}
+    .field input,.field select{background:rgba(255,255,255,.04);border:1px solid var(--border);border-radius:8px;padding:9px 11px;color:var(--text);font-family:'Share Tech Mono',monospace;font-size:13px;width:100%;transition:border-color .2s;-webkit-appearance:none;appearance:none}
+    .field input:focus,.field select:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 2px rgba(0,212,255,.1)}
+    .field select option{background:var(--bg2)}
+    .temp-big{text-align:center;font-family:'Rajdhani',sans-serif;font-size:38px;font-weight:700;color:var(--accent);line-height:1;text-shadow:0 0 18px rgba(0,212,255,.5);padding:2px 0}
+    .temp-big.freeze{color:var(--freezer-col);text-shadow:0 0 18px rgba(123,47,255,.5)}
+    .temp-big.warn{color:var(--warn);text-shadow:0 0 18px rgba(255,204,0,.5)}
+    .temp-big.danger{color:var(--danger);text-shadow:0 0 18px rgba(255,51,102,.5)}
+
+    /* BUTTONS */
+    .brow{display:flex;gap:9px}
+    .btn{flex:1;padding:13px;border-radius:9px;border:none;font-family:'Rajdhani',sans-serif;font-size:14px;font-weight:700;letter-spacing:.8px;text-transform:uppercase;cursor:pointer;transition:all .2s;display:flex;align-items:center;justify-content:center;gap:7px}
+    .btn:active{transform:scale(.96)}
+    .btn-p{background:linear-gradient(135deg,#0066cc,var(--accent));color:#fff;box-shadow:0 4px 18px rgba(0,212,255,.3)}
+    .btn-ok{background:linear-gradient(135deg,#009944,var(--accent2));color:#fff;box-shadow:0 4px 18px rgba(0,255,136,.3)}
+    .btn-sec{background:rgba(255,255,255,.05);color:var(--text);border:1px solid var(--border)}
+    .btn-danger{background:linear-gradient(135deg,#cc0033,var(--danger));color:#fff}
+
+    /* HISTORY */
+    .hist-hd{padding:12px 14px;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid var(--border);flex-shrink:0}
+    .hist-title{font-family:'Rajdhani',sans-serif;font-size:15px;font-weight:700;color:var(--accent)}
+    .badge{background:rgba(0,212,255,.12);border:1px solid rgba(0,212,255,.25);border-radius:20px;padding:3px 9px;font-family:'Share Tech Mono',monospace;font-size:11px;color:var(--accent)}
+    .filters{display:flex;gap:7px;padding:9px 14px;overflow-x:auto;scrollbar-width:none;flex-shrink:0}
+    .filters::-webkit-scrollbar{display:none}
+    .chip{flex-shrink:0;padding:5px 12px;border-radius:20px;border:1px solid var(--border);background:transparent;color:var(--text-dim);font-family:'Rajdhani',sans-serif;font-size:12px;font-weight:600;cursor:pointer;transition:all .2s;white-space:nowrap}
+    .chip.active{background:rgba(0,212,255,.12);border-color:var(--accent);color:var(--accent)}
+    .rlist{flex:1;overflow-y:auto;padding:8px 14px 20px;display:flex;flex-direction:column;gap:9px}
+    .rcard{background:var(--panel);border:1px solid var(--border);border-radius:11px;padding:12px;display:flex;align-items:center;gap:12px;position:relative;overflow:hidden}
+    .rcard::before{content:'';position:absolute;left:0;top:0;bottom:0;width:3px;background:var(--accent)}
+    .rcard.freeze::before{background:var(--freezer-col)}
+    .rcard.warn::before{background:var(--warn)}
+    .rcard.hot::before{background:var(--danger)}
+    .rnum{width:40px;height:40px;border-radius:9px;background:rgba(0,212,255,.08);border:1px solid rgba(0,212,255,.25);display:flex;align-items:center;justify-content:center;font-family:'Rajdhani',sans-serif;font-size:18px;font-weight:700;color:var(--accent);flex-shrink:0}
+    .rcard.freeze .rnum{background:rgba(123,47,255,.08);border-color:rgba(123,47,255,.25);color:var(--freezer-col)}
+    .rinfo{flex:1;min-width:0}
+    .rtype{font-family:'Rajdhani',sans-serif;font-size:11px;font-weight:600;letter-spacing:.8px;color:var(--text-dim);text-transform:uppercase}
+    .rlocal{font-size:13px;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:1px}
+    .rtime{font-family:'Share Tech Mono',monospace;font-size:10px;color:var(--text-dim);margin-top:3px}
+    .rtemp{font-family:'Rajdhani',sans-serif;font-size:24px;font-weight:700;color:var(--accent);text-align:right;flex-shrink:0}
+    .rcard.freeze .rtemp{color:var(--freezer-col)}
+    .rcard.warn .rtemp{color:var(--warn)}
+    .rcard.hot .rtemp{color:var(--danger)}
+    .empty{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:40px 20px;text-align:center;flex:1}
+    .empty-i{font-size:50px;opacity:.25}
+    .empty-t{font-family:'Rajdhani',sans-serif;font-size:15px;color:var(--text-dim)}
+
+    /* EXPORT */
+    .stats{display:grid;grid-template-columns:repeat(2,1fr);gap:9px}
+    .stat{background:var(--panel);border:1px solid var(--border);border-radius:11px;padding:13px;text-align:center}
+    .stat-v{font-family:'Rajdhani',sans-serif;font-size:28px;font-weight:700;color:var(--accent);line-height:1}
+    .stat-l{font-family:'Rajdhani',sans-serif;font-size:10px;letter-spacing:1.5px;text-transform:uppercase;color:var(--text-dim);margin-top:3px}
+    .exp-opt{background:var(--panel);border:1px solid var(--border);border-radius:13px;padding:14px;display:flex;align-items:center;gap:12px;cursor:pointer;transition:all .2s}
+    .exp-opt:active{background:rgba(0,212,255,.07);border-color:var(--accent)}
+    .exp-ico{width:44px;height:44px;border-radius:10px;background:rgba(0,212,255,.08);border:1px solid rgba(0,212,255,.18);display:flex;align-items:center;justify-content:center;font-size:20px;flex-shrink:0}
+    .exp-info{flex:1}
+    .exp-name{font-family:'Rajdhani',sans-serif;font-size:15px;font-weight:600;color:var(--text)}
+    .exp-desc{font-size:11px;color:var(--text-dim);margin-top:1px}
+    .exp-arr{color:var(--accent);font-size:16px}
+    .devlist{background:var(--panel);border:1px solid var(--border);border-radius:13px;overflow:hidden}
+    .devitem{padding:12px 14px;display:flex;align-items:center;gap:11px;border-bottom:1px solid var(--border)}
+    .devitem:last-child{border-bottom:none}
+    .devcol{width:9px;height:9px;border-radius:50%}
+    .devname{flex:1;font-family:'Rajdhani',sans-serif;font-size:14px;font-weight:600}
+    .devcnt{font-family:'Share Tech Mono',monospace;font-size:11px;color:var(--text-dim)}
+
+    /* SETTINGS PAGE */
+    .set-field{display:flex;flex-direction:column;gap:5px}
+    .set-field label{font-family:'Rajdhani',sans-serif;font-size:11px;font-weight:600;letter-spacing:1.5px;text-transform:uppercase;color:var(--text-dim)}
+    .set-field input{background:rgba(255,255,255,.04);border:1px solid var(--border);border-radius:8px;padding:10px 12px;color:var(--text);font-family:'Share Tech Mono',monospace;font-size:12px;width:100%}
+    .set-field input:focus{outline:none;border-color:var(--accent)}
+    .set-field .hint{font-size:10px;color:var(--text-dim);line-height:1.5;margin-top:2px}
+    .set-field .hint a{color:var(--accent);text-decoration:none}
+    .info-box{background:rgba(0,212,255,.05);border:1px solid rgba(0,212,255,.2);border-radius:9px;padding:12px;font-size:12px;color:var(--text-dim);line-height:1.7}
+    .info-box strong{color:var(--accent)}
+
+    /* LOADING */
+    .lov{position:fixed;inset:0;background:rgba(7,14,26,.88);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;z-index:500;backdrop-filter:blur(4px)}
+    .lov.hidden{display:none}
+    .spinner{width:50px;height:50px;border:3px solid rgba(0,212,255,.15);border-top-color:var(--accent);border-radius:50%;animation:spin .8s linear infinite}
+    @keyframes spin{to{transform:rotate(360deg)}}
+    .ltxt{font-family:'Rajdhani',sans-serif;font-size:14px;color:var(--accent);letter-spacing:2px}
+
+    /* MODAL */
+    .mbd{position:fixed;inset:0;background:rgba(0,0,0,.75);backdrop-filter:blur(4px);z-index:300;display:flex;align-items:flex-end;justify-content:center;padding:14px}
+    .mbd.hidden{display:none}
+    .modal{background:var(--bg2);border:1px solid var(--border);border-radius:18px 18px 14px 14px;padding:18px;width:100%;max-width:460px;display:flex;flex-direction:column;gap:14px;animation:slideUp .3s ease}
+    @keyframes slideUp{from{transform:translateY(40px);opacity:0}to{transform:translateY(0);opacity:1}}
+    .modal-title{font-family:'Rajdhani',sans-serif;font-size:17px;font-weight:700;color:var(--accent)}
+
+    /* TOAST */
+    .toast-wrap{position:fixed;bottom:70px;left:50%;transform:translateX(-50%);z-index:1000;display:flex;flex-direction:column;gap:7px;pointer-events:none}
+    .toast{background:rgba(15,34,64,.97);border:1px solid var(--border);border-radius:9px;padding:10px 16px;font-family:'Rajdhani',sans-serif;font-size:13px;font-weight:600;color:var(--text);backdrop-filter:blur(10px);animation:tIn .3s ease,tOut .3s ease 2.7s forwards;white-space:nowrap}
+    .toast.ok{border-color:rgba(0,255,136,.3);color:var(--accent2)}
+    .toast.err{border-color:rgba(255,51,102,.3);color:var(--danger)}
+    .toast.warn{border-color:rgba(255,204,0,.3);color:var(--warn)}
+    @keyframes tIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
+    @keyframes tOut{from{opacity:1}to{opacity:0}}
+    canvas{display:none}
+    .hidden{display:none!important}
+  </style>
+</head>
+<body>
+<div id="app">
+
+  <header>
+    <div class="logo">
+      <div class="logo-icon">🌡️</div>
+      <div>
+        <div class="logo-text">FRIDGETEMP</div>
+        <div class="logo-sub">CANTINE SCANNER</div>
+      </div>
+    </div>
+    <div class="header-right">
+      <div class="sync-status" id="syncStatus" title="Synchronisation GitHub Gist">
+        <div class="sync-dot"></div>
+        <span id="syncLabel">Non configuré</span>
+      </div>
+      <div class="icon-btn" id="syncNowBtn" title="Synchroniser maintenant">☁️</div>
+    </div>
+  </header>
+
+  <nav class="tabs">
+    <div class="tab active" data-page="scanPage"><span class="ti">📷</span>SCANNER</div>
+    <div class="tab" data-page="historyPage"><span class="ti">📋</span>RELEVÉS</div>
+    <div class="tab" data-page="exportPage"><span class="ti">📊</span>EXPORT</div>
+    <div class="tab" data-page="settingsPage"><span class="ti">⚙️</span>CONFIG</div>
+  </nav>
+
+  <!-- ===== SCAN PAGE ===== -->
+  <div id="scanPage" class="page active">
+    <div class="page-scroll">
+
+      <div class="cam-wrap" id="camWrap">
+        <video id="cameraFeed" autoplay playsinline muted></video>
+        <div class="cam-ov" id="camOv" style="display:none">
+          <div class="scan-frame"><div class="scan-line"></div></div>
+        </div>
+        <div class="cam-badge" id="camBadge" style="display:none">● LIVE</div>
+        <div class="cam-start" id="camStart">
+          <div class="ci">📷</div>
+          <p>Appuyer pour activer la caméra</p>
+        </div>
+      </div>
+
+      <div class="cap-row hidden" id="capRow">
+        <button class="btn-sm" id="switchBtn">🔄</button>
+        <button class="btn-cap" id="capBtn">📸</button>
+        <button class="btn-sm" id="stopBtn">⏹</button>
+      </div>
+
+      <div class="sbar" id="sbar" style="margin-top:4px">
+        <div class="sdot" id="sdot"></div>
+        <span id="stxt">Caméra inactive — appuyer pour démarrer</span>
+      </div>
+
+      <div class="sec" style="margin-top:10px">
+        <div class="sec-title">ANALYSE IA</div>
+        <div class="ai-box" id="aiBox">
+          <span class="ai-icon">🤖</span>
+          <span class="ai-txt">En attente d'une capture photo…</span>
+        </div>
+      </div>
+
+      <div class="sec" style="margin-top:10px">
+        <div class="sec-title">DONNÉES RELEVÉ</div>
+        <div class="frow">
+          <div class="field">
+            <label>N° APPAREIL</label>
+            <select id="fridgeNum">
+              <option value="1">🧊 Frigo 1</option>
+              <option value="2">🧊 Frigo 2</option>
+              <option value="3">🧊 Frigo 3</option>
+              <option value="4">🧊 Frigo 4</option>
+              <option value="5">❄️ Congél. 5</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>TEMPÉRATURE</label>
+            <input type="number" id="tempInput" step="0.1" placeholder="ex: 4.2" style="text-align:center">
+          </div>
+        </div>
+        <div id="tempBig" class="temp-big hidden"></div>
+        <div class="field">
+          <label>LOCAL / EMPLACEMENT</label>
+          <input type="text" id="localInput" placeholder="ex: Cuisine froide, Réserve…">
+        </div>
+        <div class="frow">
+          <div class="field"><label>DATE</label><input type="date" id="dateInput"></div>
+          <div class="field"><label>HEURE</label><input type="time" id="timeInput"></div>
+        </div>
+        <div class="brow">
+          <button class="btn btn-sec" id="resetBtn">↺ Réinit.</button>
+          <button class="btn btn-ok" id="saveBtn">✓ Enregistrer</button>
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- ===== HISTORY PAGE ===== -->
+  <div id="historyPage" class="page">
+    <div class="hist-hd">
+      <div class="hist-title">RELEVÉS DE TEMPÉRATURE</div>
+      <div class="badge" id="recCount">0</div>
+    </div>
+    <div class="filters" id="filterRow">
+      <div class="chip active" data-f="all">Tous</div>
+      <div class="chip" data-f="1">Frigo 1</div>
+      <div class="chip" data-f="2">Frigo 2</div>
+      <div class="chip" data-f="3">Frigo 3</div>
+      <div class="chip" data-f="4">Frigo 4</div>
+      <div class="chip" data-f="5">Congél. 5</div>
+    </div>
+    <div class="rlist" id="rlist"></div>
+  </div>
+
+  <!-- ===== EXPORT PAGE ===== -->
+  <div id="exportPage" class="page">
+    <div class="page-scroll">
+      <div class="stats">
+        <div class="stat"><div class="stat-v" id="stTotal">0</div><div class="stat-l">Total relevés</div></div>
+        <div class="stat"><div class="stat-v" id="stToday">0</div><div class="stat-l">Aujourd'hui</div></div>
+        <div class="stat"><div class="stat-v" id="stAvg">—</div><div class="stat-l">Temp. moy.</div></div>
+        <div class="stat"><div class="stat-v" id="stAlerts" style="color:var(--warn)">0</div><div class="stat-l">Alertes</div></div>
+      </div>
+
+      <div class="sec-title" style="padding:8px 0 4px">APPAREILS</div>
+      <div class="devlist" id="devList"></div>
+
+      <div class="sec-title" style="padding:12px 0 4px">EXPORTER</div>
+      <div style="display:flex;flex-direction:column;gap:9px">
+        <div class="exp-opt" id="exXlsx"><div class="exp-ico">📊</div><div class="exp-info"><div class="exp-name">Excel (.xlsx)</div><div class="exp-desc">Tableau complet avec tous les relevés</div></div><div class="exp-arr">›</div></div>
+        <div class="exp-opt" id="exCsv"><div class="exp-ico">📄</div><div class="exp-info"><div class="exp-name">CSV</div><div class="exp-desc">Format universel, compatible tout tableur</div></div><div class="exp-arr">›</div></div>
+        <div class="exp-opt" id="exShare"><div class="exp-ico">📤</div><div class="exp-info"><div class="exp-name">Partager</div><div class="exp-desc">Envoyer par email, WhatsApp…</div></div><div class="exp-arr">›</div></div>
+        <div class="exp-opt" id="exSync"><div class="exp-ico">☁️</div><div class="exp-info"><div class="exp-name">Sync GitHub Gist</div><div class="exp-desc">Sauvegarder / restaurer sur GitHub</div></div><div class="exp-arr">›</div></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== SETTINGS PAGE ===== -->
+  <div id="settingsPage" class="page">
+    <div class="page-scroll" style="display:flex;flex-direction:column;gap:14px">
+
+      <div class="info-box">
+        Les relevés sont stockés en <strong>JSON sur votre GitHub Gist</strong> (gratuit, sans hébergeur). Configurez votre token ci-dessous pour activer la synchronisation cloud.
+      </div>
+
+      <div class="sec">
+        <div class="sec-title">GITHUB GIST — STOCKAGE JSON</div>
+
+        <div class="set-field">
+          <label>TOKEN GITHUB PERSONNEL</label>
+          <input type="password" id="ghToken" placeholder="ghp_xxxxxxxxxxxxxxxxxxxx" autocomplete="off">
+          <div class="hint">
+            → <a href="https://github.com/settings/tokens/new" target="_blank">github.com/settings/tokens/new</a><br>
+            Cocher uniquement : <strong>gist</strong><br>
+            Copier le token généré ici.
+          </div>
+        </div>
+
+        <div class="set-field">
+          <label>GIST ID (optionnel — créé automatiquement)</label>
+          <input type="text" id="ghGistId" placeholder="Laissez vide pour créer un nouveau Gist">
+          <div class="hint">Si vous avez déjà un Gist FridgeTemp, collez son ID ici pour le récupérer.</div>
+        </div>
+
+        <div class="set-field">
+          <label>CLE API CLAUDE (ANTHROPIC)</label>
+          <input type="password" id="claudeKey" placeholder="sk-ant-xxxxxxxxxxxx" autocomplete="off">
+          <div class="hint">
+            → <a href="https://console.anthropic.com/settings/keys" target="_blank">console.anthropic.com/settings/keys</a><br>
+            Nécessaire pour la détection automatique des températures par IA.
+          </div>
+        </div>
+
+        <div class="set-field">
+          <label>ÉTABLISSEMENT / CANTINE</label>
+          <input type="text" id="cantineName" placeholder="ex: Cantine École Centrale">
+        </div>
+
+        <div class="brow">
+          <button class="btn btn-sec" id="testGithubBtn">🔗 Tester GitHub</button>
+          <button class="btn btn-p" id="saveSettingsBtn">💾 Sauvegarder</button>
+        </div>
+      </div>
+
+      <div class="sec">
+        <div class="sec-title">LOCALISATION PAR DÉFAUT</div>
+        <div class="set-field">
+          <label>LOCAL PAR DÉFAUT</label>
+          <input type="text" id="defaultLocal" placeholder="ex: Cuisine froide">
+        </div>
+        <button class="btn btn-sec" id="saveDefaultsBtn" style="margin-top:2px">Enregistrer</button>
+      </div>
+
+      <div class="sec">
+        <div class="sec-title">DONNÉES LOCALES</div>
+        <div style="font-size:12px;color:var(--text-dim);line-height:1.6" id="localInfo">Chargement…</div>
+        <div class="brow" style="margin-top:4px">
+          <button class="btn btn-sec" id="pullBtn">⬇ Récupérer du Gist</button>
+          <button class="btn btn-danger" id="clearBtn">🗑 Tout effacer</button>
+        </div>
+      </div>
+
+      <div style="text-align:center;font-family:'Share Tech Mono',monospace;font-size:10px;color:var(--text-dim);padding:4px 0">
+        FridgeTemp v2.0 — PWA · GitHub Gist Storage · Claude AI
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<!-- Loading -->
+<div class="lov hidden" id="lov">
+  <div class="spinner"></div>
+  <div class="ltxt" id="ltxt">CHARGEMENT…</div>
+</div>
+
+<!-- Toasts -->
+<div class="toast-wrap" id="toasts"></div>
+
+<!-- Confirm modal -->
+<div class="mbd hidden" id="confirmMbd">
+  <div class="modal">
+    <div class="modal-title" id="confirmTitle">Confirmer</div>
+    <div style="font-size:13px;color:var(--text-dim)" id="confirmMsg"></div>
+    <div class="brow">
+      <button class="btn btn-sec" id="confirmNo">Annuler</button>
+      <button class="btn btn-danger" id="confirmYes">Confirmer</button>
+    </div>
+  </div>
+</div>
+
+<canvas id="cvs"></canvas>
+
+<script>
+// ═══════════════════════════════════════════
+//  STATE & CONFIG
+// ═══════════════════════════════════════════
+const FRIDGE = {
+  1:{name:'Frigidaire 1',type:'fridge',max:4},
+  2:{name:'Frigidaire 2',type:'fridge',max:4},
+  3:{name:'Frigidaire 3',type:'fridge',max:4},
+  4:{name:'Frigidaire 4',type:'fridge',max:4},
+  5:{name:'Congélateur 5',type:'freezer',max:-18},
+};
+const DEV_COLORS = ['#00d4ff','#00d4ff','#00d4ff','#00d4ff','#7b2fff'];
+
+let records = [];
+let stream = null;
+let facing = 'environment';
+let activeFilter = 'all';
+
+// Config from localStorage
+let cfg = {
+  ghToken: '',
+  ghGistId: '',
+  claudeKey: '',
+  cantineName: '',
+  defaultLocal: '',
+};
+
+// ═══════════════════════════════════════════
+//  INIT
+// ═══════════════════════════════════════════
+function init() {
+  loadCfg();
+  loadRecordsLocal();
+  setNow();
+  renderHistory();
+  renderExport();
+  updateSyncStatus('idle');
+  updateLocalInfo();
+  loadSettingsUI();
+
+  // If gist configured, try sync on load
+  if (cfg.ghToken && cfg.ghGistId) {
+    syncFromGist(true);
+  }
+}
+
+function setNow() {
+  const n = new Date();
+  document.getElementById('dateInput').value = n.toISOString().split('T')[0];
+  document.getElementById('timeInput').value = n.toTimeString().slice(0,5);
+}
+
+function loadCfg() {
+  try { cfg = {...cfg, ...JSON.parse(localStorage.getItem('fridgeCfg')||'{}')}; } catch(e){}
+}
+
+function saveCfg() {
+  localStorage.setItem('fridgeCfg', JSON.stringify(cfg));
+}
+
+function loadRecordsLocal() {
+  try { records = JSON.parse(localStorage.getItem('fridgeRecords')||'[]'); } catch(e){ records = []; }
+}
+
+function saveRecordsLocal() {
+  localStorage.setItem('fridgeRecords', JSON.stringify(records));
+}
+
+function loadSettingsUI() {
+  document.getElementById('ghToken').value = cfg.ghToken || '';
+  document.getElementById('ghGistId').value = cfg.ghGistId || '';
+  document.getElementById('claudeKey').value = cfg.claudeKey || '';
+  document.getElementById('cantineName').value = cfg.cantineName || '';
+  document.getElementById('defaultLocal').value = cfg.defaultLocal || '';
+  if (cfg.defaultLocal) document.getElementById('localInput').value = cfg.defaultLocal;
+}
+
+// ═══════════════════════════════════════════
+//  TABS
+// ═══════════════════════════════════════════
+document.querySelectorAll('.tab').forEach(t => {
+  t.addEventListener('click', () => {
+    document.querySelectorAll('.tab').forEach(x => x.classList.remove('active'));
+    document.querySelectorAll('.page').forEach(x => x.classList.remove('active'));
+    t.classList.add('active');
+    document.getElementById(t.dataset.page).classList.add('active');
+    if (t.dataset.page === 'exportPage') renderExport();
+    if (t.dataset.page === 'settingsPage') updateLocalInfo();
+  });
+});
+
+// ═══════════════════════════════════════════
+//  CAMERA
+// ═══════════════════════════════════════════
+document.getElementById('camStart').addEventListener('click', startCam);
+document.getElementById('switchBtn').addEventListener('click', () => { facing = facing==='environment'?'user':'environment'; startCam(); });
+document.getElementById('stopBtn').addEventListener('click', stopCam);
+
+async function startCam() {
+  try {
+    if (stream) stream.getTracks().forEach(t=>t.stop());
+    stream = await navigator.mediaDevices.getUserMedia({
+      video:{facingMode:facing, width:{ideal:1280}, height:{ideal:960}}, audio:false
+    });
+    document.getElementById('cameraFeed').srcObject = stream;
+    document.getElementById('camStart').style.display = 'none';
+    document.getElementById('camOv').style.display = 'flex';
+    document.getElementById('camBadge').style.display = 'block';
+    document.getElementById('capRow').classList.remove('hidden');
+    setStatus('on','📷 Caméra active — pointer vers l\'afficheur');
+  } catch(e) {
+    setStatus('error','❌ '+e.message);
+    toast('Erreur caméra : '+e.message,'err');
+  }
+}
+
+function stopCam() {
+  if (stream) { stream.getTracks().forEach(t=>t.stop()); stream=null; }
+  document.getElementById('cameraFeed').srcObject=null;
+  document.getElementById('camStart').style.display='flex';
+  document.getElementById('camOv').style.display='none';
+  document.getElementById('camBadge').style.display='none';
+  document.getElementById('capRow').classList.add('hidden');
+  setStatus('','Caméra inactive — appuyer pour démarrer');
+}
+
+// ═══════════════════════════════════════════
+//  CAPTURE + AI
+// ═══════════════════════════════════════════
+document.getElementById('capBtn').addEventListener('click', captureAI);
+
+async function captureAI() {
+  const video = document.getElementById('cameraFeed');
+  if (!stream) { toast('Activez la caméra d\'abord','err'); return; }
+  if (!cfg.claudeKey) { toast('Clé API Claude manquante — onglet CONFIG','warn'); return; }
+
+  const cvs = document.getElementById('cvs');
+  cvs.width = video.videoWidth; cvs.height = video.videoHeight;
+  cvs.getContext('2d').drawImage(video,0,0);
+  const b64 = cvs.toDataURL('image/jpeg',.85).split(',')[1];
+
+  setStatus('processing','🤖 Analyse IA en cours…');
+  showAI('⏳','Envoi à l\'IA…','');
+  showLoad('ANALYSE IA…');
+
+  try {
+    const resp = await fetch('https://api.anthropic.com/v1/messages', {
+      method:'POST',
+      headers:{'Content-Type':'application/json','x-api-key':cfg.claudeKey,'anthropic-version':'2023-06-01'},
+      body:JSON.stringify({
+        model:'claude-sonnet-4-20250514',
+        max_tokens:500,
+        messages:[{role:'user',content:[
+          {type:'image',source:{type:'base64',media_type:'image/jpeg',data:b64}},
+          {type:'text',text:`Analyse cet afficheur de frigidaire/congélateur de cantine. Réponds UNIQUEMENT en JSON valide:
+{"temperature":<nombre ou null>,"fridge_number":<1-5 ou null>,"confidence":"high|medium|low","notes":"<1 phrase fr>"}
+- temperature: valeur numérique affichée (ex: 3.5, -20)
+- fridge_number: numéro affiché à côté de l'afficheur (1-4=frigos, 5=congélateur), null si non visible
+- Si pas d'afficheur visible: tous à null`}
+        ]}]
+      })
+    });
+    hideLoad();
+    const data = await resp.json();
+    if (data.error) throw new Error(data.error.message);
+    const txt = data.content?.map(b=>b.text||'').join('')||'';
+    let parsed;
+    try { parsed = JSON.parse(txt.replace(/```json|```/g,'').trim()); }
+    catch(e) { throw new Error('Réponse IA invalide'); }
+
+    if (parsed.temperature !== null && parsed.temperature !== undefined) {
+      document.getElementById('tempInput').value = parsed.temperature;
+      updateTempBig(parsed.temperature);
+      if (parsed.fridge_number) document.getElementById('fridgeNum').value = parsed.fridge_number;
+      showAI('✅',`Temp: <strong>${parsed.temperature}°C</strong>${parsed.fridge_number?' · N°'+parsed.fridge_number:''} · ${parsed.confidence}<br>${parsed.notes}`,'ok');
+      setStatus('on',`✅ Détecté: ${parsed.temperature}°C`);
+      toast(`${parsed.temperature}°C détecté`,'ok');
+    } else {
+      showAI('⚠️',parsed.notes||'Afficheur non visible — saisir manuellement','err');
+      setStatus('on','⚠️ Non détecté — saisie manuelle');
+      toast('Saisir la température manuellement','warn');
+    }
+  } catch(e) {
+    hideLoad();
+    showAI('❌','Erreur: '+e.message,'err');
+    setStatus('error','❌ Erreur IA');
+    toast('Erreur IA: '+e.message,'err');
+  }
+}
+
+// ═══════════════════════════════════════════
+//  TEMP DISPLAY
+// ═══════════════════════════════════════════
+document.getElementById('tempInput').addEventListener('input', e=>{
+  const v=parseFloat(e.target.value);
+  if(!isNaN(v)) updateTempBig(v); else document.getElementById('tempBig').classList.add('hidden');
+});
+
+function updateTempBig(t) {
+  const el = document.getElementById('tempBig');
+  el.classList.remove('hidden');
+  el.textContent = (t>0?'+':'')+t+'°C';
+  const fn = parseInt(document.getElementById('fridgeNum').value);
+  if (FRIDGE[fn].type==='freezer') el.className='temp-big '+(t<=-15?'freeze':'danger');
+  else el.className='temp-big '+(t<=4?'':'t'+(t<=6?'warn':'danger')).replace('t','');
+}
+
+// ═══════════════════════════════════════════
+//  SAVE RECORD
+// ═══════════════════════════════════════════
+document.getElementById('saveBtn').addEventListener('click', saveRecord);
+document.getElementById('resetBtn').addEventListener('click', resetForm);
+
+async function saveRecord() {
+  const fn = parseInt(document.getElementById('fridgeNum').value);
+  const temp = parseFloat(document.getElementById('tempInput').value);
+  const local = document.getElementById('localInput').value.trim();
+  const date = document.getElementById('dateInput').value;
+  const time = document.getElementById('timeInput').value;
+
+  if(isNaN(temp)){toast('Entrer une température','err');return;}
+  if(!local){toast('Entrer le local / emplacement','err');return;}
+  if(!date||!time){toast('Date et heure manquantes','err');return;}
+
+  const cfg2 = FRIDGE[fn];
+  const alert = cfg2.type==='freezer' ? temp>-15 : temp>6;
+
+  const rec = {
+    id: Date.now(),
+    fridgeNum: fn,
+    fridgeName: cfg2.name,
+    type: cfg2.type,
+    temperature: temp,
+    local,
+    date,
+    time,
+    alert,
+    cantine: cfg.cantineName||'',
+  };
+
+  records.unshift(rec);
+  saveRecordsLocal();
+  toast(alert?'⚠️ Enregistré — ALERTE température!':'✅ Relevé enregistré',alert?'warn':'ok');
+  resetForm();
+  renderHistory();
+
+  // Auto sync if configured
+  if (cfg.ghToken && cfg.ghGistId) {
+    syncToGist(true);
+  }
+
+  // Update time
+  const n=new Date();
+  document.getElementById('timeInput').value=n.toTimeString().slice(0,5);
+}
+
+function resetForm() {
+  document.getElementById('tempInput').value='';
+  document.getElementById('tempBig').classList.add('hidden');
+  showAI('🤖','En attente d\'une capture photo…','');
+}
+
+// ═══════════════════════════════════════════
+//  GITHUB GIST SYNC
+// ═══════════════════════════════════════════
+const GIST_FILENAME = 'fridgetemp_data.json';
+
+async function syncToGist(silent=false) {
+  if(!cfg.ghToken){if(!silent)toast('Token GitHub manquant — onglet CONFIG','err');return;}
+  if(!silent){showLoad('SYNC VERS GITHUB…');updateSyncStatus('syncing');}
+
+  try {
+    const payload = JSON.stringify({
+      version: 2,
+      cantine: cfg.cantineName||'',
+      lastSync: new Date().toISOString(),
+      records: records
+    }, null, 2);
+
+    let url, method;
+    if (cfg.ghGistId) {
+      url = `https://api.github.com/gists/${cfg.ghGistId}`;
+      method = 'PATCH';
+    } else {
+      url = 'https://api.github.com/gists';
+      method = 'POST';
+    }
+
+    const resp = await fetch(url, {
+      method,
+      headers:{
+        'Authorization':'Bearer '+cfg.ghToken,
+        'Content-Type':'application/json',
+        'X-GitHub-Api-Version':'2022-11-28'
+      },
+      body: JSON.stringify({
+        description: `FridgeTemp — ${cfg.cantineName||'Cantine'} — ${new Date().toLocaleDateString('fr-FR')}`,
+        public: false,
+        files:{ [GIST_FILENAME]:{ content: payload } }
+      })
+    });
+
+    if(!resp.ok){const e=await resp.json();throw new Error(e.message||resp.status);}
+    const data = await resp.json();
+
+    if(!cfg.ghGistId){
+      cfg.ghGistId = data.id;
+      saveCfg();
+      document.getElementById('ghGistId').value = data.id;
+    }
+
+    if(!silent) hideLoad();
+    updateSyncStatus('synced');
+    if(!silent) toast(`☁️ ${records.length} relevés sauvegardés sur GitHub`,'ok');
+    updateLocalInfo();
+  } catch(e) {
+    if(!silent) hideLoad();
+    updateSyncStatus('error');
+    if(!silent) toast('Erreur GitHub: '+e.message,'err');
+    console.error(e);
+  }
+}
+
+async function syncFromGist(silent=false) {
+  if(!cfg.ghToken||!cfg.ghGistId){if(!silent)toast('Token et Gist ID requis','err');return;}
+  if(!silent){showLoad('RÉCUPÉRATION GITHUB…');updateSyncStatus('syncing');}
+
+  try {
+    const resp = await fetch(`https://api.github.com/gists/${cfg.ghGistId}`,{
+      headers:{
+        'Authorization':'Bearer '+cfg.ghToken,
+        'X-GitHub-Api-Version':'2022-11-28'
+      }
+    });
+    if(!resp.ok){const e=await resp.json();throw new Error(e.message||resp.status);}
+    const gist = await resp.json();
+    const content = gist.files?.[GIST_FILENAME]?.content;
+    if(!content) throw new Error('Fichier données introuvable dans le Gist');
+
+    const data = JSON.parse(content);
+    records = data.records || [];
+    saveRecordsLocal();
+
+    if(!silent) hideLoad();
+    updateSyncStatus('synced');
+    renderHistory();
+    renderExport();
+    updateLocalInfo();
+    if(!silent) toast(`⬇️ ${records.length} relevés récupérés de GitHub`,'ok');
+  } catch(e) {
+    if(!silent) hideLoad();
+    updateSyncStatus('error');
+    if(!silent) toast('Erreur GitHub: '+e.message,'err');
+    console.error(e);
+  }
+}
+
+document.getElementById('syncNowBtn').addEventListener('click', ()=>{
+  if(cfg.ghToken && cfg.ghGistId) syncToGist();
+  else toast('Configurer GitHub dans l\'onglet CONFIG','warn');
+});
+
+document.getElementById('exSync').addEventListener('click', ()=>{
+  if(!cfg.ghToken){toast('Configurer GitHub d\'abord','err');return;}
+  if(cfg.ghGistId) syncToGist();
+  else syncToGist();
+});
+
+document.getElementById('pullBtn').addEventListener('click', ()=>syncFromGist());
+
+document.getElementById('testGithubBtn').addEventListener('click', async()=>{
+  const tok = document.getElementById('ghToken').value.trim();
+  if(!tok){toast('Entrer votre token GitHub','err');return;}
+  showLoad('TEST GITHUB…');
+  try {
+    const r = await fetch('https://api.github.com/user',{headers:{'Authorization':'Bearer '+tok}});
+    if(!r.ok) throw new Error('Token invalide ('+r.status+')');
+    const u = await r.json();
+    hideLoad();
+    toast('✅ Connecté: @'+u.login,'ok');
+  } catch(e){ hideLoad(); toast('❌ '+e.message,'err'); }
+});
+
+// ═══════════════════════════════════════════
+//  SETTINGS SAVE
+// ═══════════════════════════════════════════
+document.getElementById('saveSettingsBtn').addEventListener('click', ()=>{
+  cfg.ghToken = document.getElementById('ghToken').value.trim();
+  cfg.ghGistId = document.getElementById('ghGistId').value.trim();
+  cfg.claudeKey = document.getElementById('claudeKey').value.trim();
+  cfg.cantineName = document.getElementById('cantineName').value.trim();
+  saveCfg();
+  toast('✅ Configuration sauvegardée','ok');
+  updateSyncStatus(cfg.ghToken ? 'idle' : 'unconfigured');
+});
+
+document.getElementById('saveDefaultsBtn').addEventListener('click', ()=>{
+  cfg.defaultLocal = document.getElementById('defaultLocal').value.trim();
+  saveCfg();
+  if(cfg.defaultLocal) document.getElementById('localInput').value = cfg.defaultLocal;
+  toast('✅ Défaut enregistré','ok');
+});
+
+// ═══════════════════════════════════════════
+//  CLEAR
+// ═══════════════════════════════════════════
+document.getElementById('clearBtn').addEventListener('click', ()=>{
+  confirm2('🗑 Effacer tous les relevés?','Cette action supprime les données locales. Le Gist GitHub reste intact.', ()=>{
+    records=[];
+    saveRecordsLocal();
+    renderHistory();
+    renderExport();
+    updateLocalInfo();
+    toast('Données locales effacées','ok');
+  });
+});
+
+// ═══════════════════════════════════════════
+//  HISTORY
+// ═══════════════════════════════════════════
+document.querySelectorAll('.chip').forEach(c=>{
+  c.addEventListener('click',()=>{
+    document.querySelectorAll('.chip').forEach(x=>x.classList.remove('active'));
+    c.classList.add('active');
+    activeFilter=c.dataset.f;
+    renderHistory();
+  });
+});
+
+function renderHistory() {
+  const list = activeFilter==='all' ? records : records.filter(r=>r.fridgeNum==activeFilter);
+  document.getElementById('recCount').textContent = list.length;
+  const el = document.getElementById('rlist');
+  if(list.length===0){
+    el.innerHTML=`<div class="empty"><div class="empty-i">📋</div><div class="empty-t">Aucun relevé${activeFilter!=='all'?' pour ce filtre':''}</div></div>`;
+    return;
+  }
+  el.innerHTML = list.map(r=>{
+    let cls='rcard';
+    if(r.type==='freezer') cls+=' freeze';
+    else if(r.alert) cls+=' hot';
+    const s=r.temperature>0?'+':'';
+    return `<div class="${cls}">
+      <div class="rnum">${r.fridgeNum}</div>
+      <div class="rinfo">
+        <div class="rtype">${r.type==='freezer'?'❄️ CONGÉLATEUR':'🧊 FRIGIDAIRE'}</div>
+        <div class="rlocal">${r.local}</div>
+        <div class="rtime">📅 ${r.date} · ⏱ ${r.time}${r.alert?' · ⚠️ ALERTE':''}</div>
+      </div>
+      <div class="rtemp">${s}${r.temperature}°C</div>
+    </div>`;
+  }).join('');
+}
+
+// ═══════════════════════════════════════════
+//  EXPORT
+// ═══════════════════════════════════════════
+function renderExport() {
+  document.getElementById('stTotal').textContent = records.length;
+  const today=new Date().toISOString().split('T')[0];
+  document.getElementById('stToday').textContent = records.filter(r=>r.date===today).length;
+  if(records.length>0){
+    const avg=records.reduce((s,r)=>s+r.temperature,0)/records.length;
+    document.getElementById('stAvg').textContent=avg.toFixed(1)+'°C';
+  } else {
+    document.getElementById('stAvg').textContent='—';
+  }
+  document.getElementById('stAlerts').textContent=records.filter(r=>r.alert).length;
+
+  const dl=document.getElementById('devList');
+  dl.innerHTML=[1,2,3,4,5].map((n,i)=>`
+    <div class="devitem">
+      <div class="devcol" style="background:${DEV_COLORS[i]};box-shadow:0 0 5px ${DEV_COLORS[i]}"></div>
+      <div class="devname">${FRIDGE[n].name}</div>
+      <div class="devcnt">${records.filter(r=>r.fridgeNum===n).length} relevé(s)</div>
+    </div>`).join('');
+}
+
+document.getElementById('exXlsx').addEventListener('click', exportXlsx);
+document.getElementById('exCsv').addEventListener('click', exportCsv);
+document.getElementById('exShare').addEventListener('click', shareData);
+
+function exportXlsx() {
+  if(records.length===0){toast('Aucune donnée','err');return;}
+  const ws_data=[['N° Appareil','Nom','Type','Température (°C)','Date','Heure','Local / Emplacement','Alerte','Cantine']];
+  records.forEach(r=>ws_data.push([r.fridgeNum,r.fridgeName,r.type==='freezer'?'Congélateur':'Frigidaire',r.temperature,r.date,r.time,r.local,r.alert?'OUI':'non',r.cantine||'']));
+  const wb=XLSX.utils.book_new();
+  const ws=XLSX.utils.aoa_to_sheet(ws_data);
+  ws['!cols']=[{wch:12},{wch:16},{wch:13},{wch:17},{wch:12},{wch:8},{wch:26},{wch:8},{wch:20}];
+  XLSX.utils.book_append_sheet(wb,ws,'Relevés');
+  XLSX.writeFile(wb,`temperatures_${cfg.cantineName||'cantine'}_${new Date().toISOString().split('T')[0]}.xlsx`);
+  toast('📊 Excel téléchargé','ok');
+}
+
+function exportCsv() {
+  if(records.length===0){toast('Aucune donnée','err');return;}
+  const hdr='N° Appareil,Nom,Type,Température (°C),Date,Heure,Local,Alerte\n';
+  const rows=records.map(r=>`${r.fridgeNum},"${r.fridgeName}","${r.type==='freezer'?'Congélateur':'Frigidaire'}",${r.temperature},${r.date},${r.time},"${r.local}","${r.alert?'OUI':'non'}"`).join('\n');
+  const blob=new Blob([hdr+rows],{type:'text/csv;charset=utf-8;'});
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(blob);
+  a.download=`temperatures_${new Date().toISOString().split('T')[0]}.csv`;
+  a.click();
+  toast('📄 CSV téléchargé','ok');
+}
+
+async function shareData() {
+  if(records.length===0){toast('Aucune donnée','err');return;}
+  const txt=records.slice(0,15).map(r=>`${r.fridgeName} | ${r.temperature>0?'+':''}${r.temperature}°C | ${r.date} ${r.time} | ${r.local}`).join('\n');
+  const share=`📊 Relevés températures — ${cfg.cantineName||'Cantine'}\n📅 ${new Date().toLocaleDateString('fr-FR')}\n\n${txt}${records.length>15?`\n… +${records.length-15} autres`:''}`;
+  if(navigator.share){try{await navigator.share({title:'Relevés Températures',text:share});}catch(e){}}
+  else{navigator.clipboard.writeText(share).then(()=>toast('📋 Copié dans le presse-papier','ok'));}
+}
+
+// ═══════════════════════════════════════════
+//  HELPERS
+// ═══════════════════════════════════════════
+function updateLocalInfo() {
+  const today=new Date().toISOString().split('T')[0];
+  document.getElementById('localInfo').innerHTML=
+    `Relevés locaux : <strong style="color:var(--accent)">${records.length}</strong><br>
+     Aujourd'hui : <strong style="color:var(--accent)">${records.filter(r=>r.date===today).length}</strong><br>
+     Gist ID : <strong style="color:var(--accent);font-family:'Share Tech Mono',monospace;font-size:10px">${cfg.ghGistId||'— non configuré'}</strong><br>
+     Dernière synchro : récupérer depuis GitHub pour voir la date`;
+}
+
+function updateSyncStatus(state) {
+  const el=document.getElementById('syncStatus');
+  const lbl=document.getElementById('syncLabel');
+  el.className='sync-status';
+  if(state==='synced'){el.classList.add('synced');lbl.textContent='Synchronisé';}
+  else if(state==='syncing'){el.classList.add('syncing');lbl.textContent='Sync…';}
+  else if(state==='error'){el.classList.add('error');lbl.textContent='Erreur sync';}
+  else if(state==='idle'&&cfg.ghToken){lbl.textContent='GitHub OK';}
+  else{lbl.textContent='Non configuré';}
+}
+
+function showAI(icon,txt,cls) {
+  const b=document.getElementById('aiBox');
+  b.className='ai-box'+(cls?' '+cls:'');
+  b.innerHTML=`<span class="ai-icon">${icon}</span><span class="ai-txt">${txt}</span>`;
+}
+
+function setStatus(s,txt) {
+  const d=document.getElementById('sdot');
+  d.className='sdot'+(s?' '+s:'');
+  document.getElementById('stxt').textContent=txt;
+}
+
+function showLoad(txt){document.getElementById('ltxt').textContent=txt;document.getElementById('lov').classList.remove('hidden');}
+function hideLoad(){document.getElementById('lov').classList.add('hidden');}
+
+function toast(msg,type=''){
+  const c=document.getElementById('toasts');
+  const t=document.createElement('div');
+  t.className='toast'+(type?' '+type:'');
+  t.textContent=msg;
+  c.appendChild(t);
+  setTimeout(()=>t.remove(),3300);
+}
+
+function confirm2(title,msg,cb){
+  document.getElementById('confirmTitle').textContent=title;
+  document.getElementById('confirmMsg').textContent=msg;
+  document.getElementById('confirmMbd').classList.remove('hidden');
+  const yes=document.getElementById('confirmYes');
+  const no=document.getElementById('confirmNo');
+  const close=()=>document.getElementById('confirmMbd').classList.add('hidden');
+  yes.onclick=()=>{close();cb();};
+  no.onclick=close;
+}
+
+// ═══════════════════════════════════════════
+//  SERVICE WORKER REGISTRATION
+// ═══════════════════════════════════════════
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('./sw.js')
+      .then(() => console.log('SW registered'))
+      .catch(e => console.warn('SW failed:', e));
+  });
+}
+
+// ═══════════════════════════════════════════
+//  START
+// ═══════════════════════════════════════════
+init();
+</script>
+</body>
+</html>

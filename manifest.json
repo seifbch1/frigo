@@ -1,0 +1,27 @@
+{
+  "name": "FridgeTemp Scanner",
+  "short_name": "FridgeTemp",
+  "description": "Scanner de température frigidaires et congélateurs pour cantines scolaires",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#070e1a",
+  "theme_color": "#070e1a",
+  "orientation": "portrait-primary",
+  "lang": "fr",
+  "categories": ["productivity", "food"],
+  "icons": [
+    {
+      "src": "icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ],
+  "screenshots": []
+}
